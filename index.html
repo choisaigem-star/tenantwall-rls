@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TenantWall RLS — Postgres &amp; Supabase Multi-Tenant Isolation Auditor &amp; SQL Patch Generator</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #161f33;
+      --border: #243049;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 14px; line-height: 1.5;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .container { max-width: 1380px; margin: 0 auto; padding: 20px 24px 56px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+      box-shadow: 0 0 24px rgba(249, 115, 22, 0.25);
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .pill.ok { background: rgba(34, 197, 94, 0.12); color: #86efac; border-color: rgba(34, 197, 94, 0.3); }
+    .pill.danger { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 16px; margin-bottom: 18px;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select {
+      font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+      border-radius: 8px; padding: 7px 12px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); transition: all 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); background: #1c2842; }
+    button.primary { background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: transparent; color: #fff; }
+    button.success { background: linear-gradient(135deg, #16a34a, #0d9488); border-color: transparent; color: #fff; }
+    button.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    button.mini { padding: 4px 9px; font-size: 11px; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 25px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .val-ok { color: #4ade80; }
+    .val-warn { color: #fbbf24; }
+    .val-danger { color: #f87171; }
+    .val-accent { color: #38bdf8; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      margin-bottom: 18px; overflow: hidden;
+    }
+    .panel-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 16px; background: rgba(255,255,255,0.02);
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title { font-size: 14px; font-weight: 700; margin: 0; }
+    .panel-body { padding: 14px 16px; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab-btn { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 6px 11px; border-radius: 8px; }
+    .tab-btn.active { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+
+    textarea.code-editor, pre.patch-view {
+      width: 100%; min-height: 180px; max-height: 360px; overflow: auto;
+      background: #070b13; color: #e2e8f0; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 12px;
+      line-height: 1.55; margin: 0;
+    }
+    textarea.code-editor:focus { outline: none; border-color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid #1c273d; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; background: #0d1322; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700; }
+    .tag-PASS { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); }
+    .tag-CRITICAL { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .tag-HIGH { background: rgba(249,115,22,0.18); color: #fb923c; border: 1px solid rgba(249,115,22,0.4); }
+    .tag-MEDIUM { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+    .mono { font-family: var(--mono); font-size: 11.5px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+    @media print {
+      body { background: #fff; color: #111; }
+      .toolbar, .inputs-panel, button { display: none !important; }
+      .panel, .kpi { border: 1px solid #ccc; background: #fff; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">TW</div>
+        <div>
+          <h1>TenantWall RLS</h1>
+          <p class="subtitle">100% Client-Side Postgres / Supabase Multi-Tenant RLS Auditor, Hardening SQL Patcher &amp; SOC 2 Trust Evidence Generator</p>
+        </div>
+      </div>
+      <div class="badge-row">
+        <span class="pill">Zero SQL Leaves Browser</span>
+        <span class="pill ok">10 Declarative Isolation Rules</span>
+        <span id="chainBadge" class="pill ok">SHA-256 Proof: Verified</span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="btn-group">
+        <span style="font-size:12px;color:var(--muted);font-weight:600;">Presets:</span>
+        <button id="btnVibe" class="active" onclick="loadPreset('vibe')">1. Vibe-Coded Supabase MVP (High Risk)</button>
+        <button id="btnMid" onclick="loadPreset('mid')">2. Scaling SaaS (Missing FORCE / WITH CHECK)</button>
+        <button id="btnHard" onclick="loadPreset('hardened')">3. SOC 2 Hardened Reference</button>
+      </div>
+      <div class="btn-group">
+        <select id="selAuthMode" onchange="regenerateBundle()">
+          <option value="postgres-guc">Postgres GUC: current_setting('app.current_tenant_id')</option>
+          <option value="supabase-jwt">Supabase JWT: auth.jwt() / auth.uid()</option>
+        </select>
+        <button class="primary" onclick="runAudit()">Run 10-Rule RLS Audit</button>
+        <button class="success" onclick="applyPatchesAndReaudit()">Apply Hardening SQL &amp; Re-Audit</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Tenant Isolation Score</div>
+        <div id="kpiScore" class="kpi-val val-danger tabular-nums">0 / 100</div>
+        <div id="kpiGrade" class="kpi-sub">Grade F &bull; 0/10 rules passed</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Protected Tenant Tables</div>
+        <div id="kpiTables" class="kpi-val val-accent tabular-nums">0 / 0</div>
+        <div id="kpiTablesSub" class="kpi-sub">ENABLE + FORCE + strict policy</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Critical / High Findings</div>
+        <div id="kpiFails" class="kpi-val val-danger tabular-nums">0 / 0</div>
+        <div id="kpiDelta" class="kpi-sub">Click Apply Hardening SQL to verify</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">SOC 2 SHA-256 Evidence Chain</div>
+        <div id="kpiChain" class="kpi-val val-ok tabular-nums">INTACT</div>
+        <div id="kpiChainSub" class="kpi-sub">0 hash-linked snapshots</div>
+      </div>
+    </div>
+
+    <div class="grid-2 inputs-panel">
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Input 1: Postgres / Supabase Schema &amp; Policies SQL</h2></div>
+        <div class="panel-body"><textarea id="in-sql" class="code-editor" spellcheck="false"></textarea></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Input 2: API Route / Server DB Handler Snippet</h2></div>
+        <div class="panel-body"><textarea id="in-api" class="code-editor" spellcheck="false"></textarea></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">Per-Table Multi-Tenant Isolation Matrix</h2>
+        <div class="btn-group">
+          <button onclick="exportEvidenceJson()">Export SOC 2 Evidence JSON</button>
+          <button onclick="window.print()">Print / Save Security Trust Packet PDF</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Table</th><th>Tenant Column</th><th>NOT NULL</th><th>ENABLE RLS</th><th>FORCE RLS</th><th>Strict Policy</th><th>WITH CHECK</th><th>Leading Index</th>
+            </tr>
+          </thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2 class="panel-title">10-Rule Declarative Security Findings</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rule ID</th><th>Status</th><th>Weight</th><th>Check</th><th>Diagnostic Detail &amp; Remediation</th></tr></thead>
+          <tbody id="findingsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="tabs">
+          <button class="tab-btn active" data-ptab="patch" onclick="switchPatchTab('patch')">1. Hardening Migration SQL</button>
+          <button class="tab-btn" data-ptab="pentest" onclick="switchPatchTab('pentest')">2. CI Cross-Tenant Pen-Test SQL</button>
+          <button class="tab-btn" data-ptab="api" onclick="switchPatchTab('api')">3. Hardened API Middleware</button>
+        </div>
+        <div class="btn-group">
+          <button onclick="copyActivePatch()">Copy Active Code</button>
+          <button onclick="downloadActivePatch()">Download File</button>
+          <button class="success" onclick="applyPatchesAndReaudit()">Apply &amp; Verify 100/100</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <pre id="out-patch" class="patch-view"></pre>
+        <pre id="out-pentest" class="patch-view" style="display:none"></pre>
+        <pre id="out-api" class="patch-view" style="display:none"></pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">Tamper-Evident SHA-256 SOC 2 Audit Chain</h2>
+        <div class="btn-group">
+          <button class="mini" onclick="simulateTamper()">Simulate Tamper</button>
+          <button class="mini" onclick="verifyChainNow()">Re-Verify Chain</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Seq</th><th>Event</th><th>Verified Payload</th><th>SHA-256 Entry Hash</th></tr></thead>
+          <tbody id="chainBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>TenantWall RLS &bull; Zero-Dependency Postgres/Supabase Multi-Tenant Isolation Auditor &bull; Expand-and-Contract SQL Patches &bull; WebCrypto SHA-256</footer>
+  </div>
+
+  <script>
+    const RLS_RULES = [
+      { id: 'RLS-001', severity: 'CRITICAL', weight: 18, title: 'Tenant Table Missing ENABLE ROW LEVEL SECURITY', remediation: 'Run ALTER TABLE <table> ENABLE ROW LEVEL SECURITY.' },
+      { id: 'RLS-002', severity: 'HIGH', weight: 10, title: 'Table Missing FORCE ROW LEVEL SECURITY', remediation: 'Run ALTER TABLE <table> FORCE ROW LEVEL SECURITY so table owners cannot bypass RLS.' },
+      { id: 'RLS-003', severity: 'CRITICAL', weight: 16, title: 'Wide-Open USING (true) or WITH CHECK (true) Policy', remediation: 'Replace permissive (true) policies with strict tenant claim equality predicates.' },
+      { id: 'RLS-004', severity: 'CRITICAL', weight: 12, title: 'RLS Policy Missing WITH CHECK Write Guard', remediation: 'Add matching WITH CHECK (...) clause to prevent cross-tenant INSERT/UPDATE spoofing.' },
+      { id: 'RLS-005', severity: 'HIGH', weight: 10, title: 'Nullable tenant_id / org_id Column', remediation: 'Enforce NOT NULL on tenant columns after backfilling.' },
+      { id: 'RLS-006', severity: 'HIGH', weight: 8, title: 'Missing B-Tree Index on Tenant Isolation Column', remediation: 'Add CREATE INDEX CONCURRENTLY on (tenant_id) to prevent RLS full-scan DoS.' },
+      { id: 'RLS-007', severity: 'CRITICAL', weight: 10, title: 'Exposed service_role Key or Hardcoded DB Secret', remediation: 'Remove service_role keys from client/API code; use least-privilege DB role.' },
+      { id: 'RLS-008', severity: 'CRITICAL', weight: 8, title: 'IDOR: API Trusts Client-Supplied tenant_id / user_id', remediation: 'Derive tenant_id from verified server JWT claims + SET LOCAL app.current_tenant_id.' },
+      { id: 'RLS-009', severity: 'HIGH', weight: 4, title: 'SECURITY DEFINER Function Missing search_path', remediation: 'Add SET search_path = public, pg_temp on every SECURITY DEFINER function.' },
+      { id: 'RLS-010', severity: 'MEDIUM', weight: 4, title: 'Multi-Tenant Table Missing Explicit Policy Definition', remediation: 'Define explicit CREATE POLICY ... FOR ALL per tenant table.' }
+    ];
+    const TENANT_COLS = ['tenant_id', 'organization_id', 'org_id', 'workspace_id', 'account_id', 'user_id'];
+    const cleanIdent = (s) => String(s ?? '').replace(/"/g, '').replace(/^public\./i, '').trim().toLowerCase();
+
+    function parseSchema(rawSql) {
+      const sql = String(rawSql ?? '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
+      const tables = new Map();
+      let m;
+      const tblRe = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z0-9_."]+)\s*\(([\s\S]*?)\)\s*;/gi;
+      while ((m = tblRe.exec(sql)) !== null) {
+        const name = cleanIdent(m[1]);
+        const cols = m[2].split(/,(?![^(]*\))/).map((l) => l.trim()).filter(Boolean);
+        let tenantCol = null, tenantColNotNull = false, tenantColType = 'uuid';
+        for (const c of cols) {
+          if (/^(PRIMARY|FOREIGN|UNIQUE|CHECK|CONSTRAINT)\b/i.test(c)) continue;
+          const parts = c.split(/\s+/);
+          const cn = cleanIdent(parts[0]);
+          if (TENANT_COLS.includes(cn)) {
+            tenantCol = cn; tenantColType = (parts[1] || 'uuid').toLowerCase().replace(/\(.*\)/, '');
+            tenantColNotNull = /\bNOT\s+NULL\b/i.test(c); break;
+          }
+        }
+        tables.set(name, { name, tenantCol, tenantColType, tenantColNotNull, rlsEnabled: false, rlsForced: false, hasTenantIndex: false, policies: [] });
+      }
+      const rlsRe = /ALTER\s+TABLE\s+(?:ONLY\s+)?([a-zA-Z0-9_."]+)\s+(ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\s*;/gi;
+      while ((m = rlsRe.exec(sql)) !== null) {
+        const t = tables.get(cleanIdent(m[1]));
+        if (t) { if (m[2].toUpperCase() === 'ENABLE') t.rlsEnabled = true; else t.rlsForced = true; }
+      }
+      const nnRe = /ALTER\s+TABLE\s+(?:ONLY\s+)?([a-zA-Z0-9_."]+)\s+ALTER\s+COLUMN\s+([a-zA-Z0-9_"]+)\s+SET\s+NOT\s+NULL\s*;/gi;
+      while ((m = nnRe.exec(sql)) !== null) {
+        const t = tables.get(cleanIdent(m[1]));
+        if (t && t.tenantCol === cleanIdent(m[2])) t.tenantColNotNull = true;
+      }
+      const polRe = /CREATE\s+POLICY\s+([a-zA-Z0-9_."]+)\s+ON\s+([a-zA-Z0-9_."]+)([\s\S]*?);/gi;
+      while ((m = polRe.exec(sql)) !== null) {
+        const t = tables.get(cleanIdent(m[2]));
+        if (!t) continue;
+        const clause = m[3];
+        const u = clause.match(/USING\s*\(([\s\S]*?)\)(?:\s+WITH\s+CHECK|\s*$)/i);
+        const c = clause.match(/WITH\s+CHECK\s*\(([\s\S]*?)\)\s*$/i);
+        const uExpr = u ? u[1].trim() : null, cExpr = c ? c[1].trim() : null;
+        t.policies.push({ name: cleanIdent(m[1]), isWideOpen: Boolean((uExpr && /^true$/i.test(uExpr)) || (cExpr && /^true$/i.test(cExpr))), hasWithCheck: Boolean(cExpr) });
+      }
+      const idxRe = /CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?[a-zA-Z0-9_."]+\s+ON\s+([a-zA-Z0-9_."]+)\s*(?:USING\s+\w+\s*)?\(([^)]+)\)/gi;
+      while ((m = idxRe.exec(sql)) !== null) {
+        const t = tables.get(cleanIdent(m[1]));
+        const firstCol = cleanIdent(m[2].split(',')[0].trim().split(/\s+/)[0]);
+        if (t && t.tenantCol === firstCol) t.hasTenantIndex = true;
+      }
+      const fnRe = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([a-zA-Z0-9_."]+)[\s\S]*?SECURITY\s+DEFINER([\s\S]*?);/gi;
+      const unsafeFns = [];
+      while ((m = fnRe.exec(sql)) !== null) { if (!/SET\s+search_path\s*=/i.test(m[0])) unsafeFns.push(cleanIdent(m[1])); }
+      return { tables: Array.from(tables.values()), unsafeFns };
+    }
+
+    function scanApi(code) {
+      const s = String(code ?? '');
+      return {
+        serviceRole: /SUPABASE_SERVICE_ROLE_KEY|service_role['"]?\s*[:=]\s*['"][A-Za-z0-9._-]{12,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9._-]+/i.test(s),
+        idor: /(req\.body|req\.params|req\.query|request\.json\(\))\s*\.?\s*(tenant_id|tenantId|org_id|orgId|organization_id|user_id|userId)/i.test(s)
+      };
+    }
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    let chain = [], baseline = null, lastBundle = null, lastReport = null, activePTab = 'patch';
+
+    async function appendChain(action, after) {
+      const last = chain[chain.length - 1];
+      const seq = last ? last.seq + 1 : 1;
+      const prev_hash = last ? last.entry_hash : 'GENESIS';
+      const created_at = new Date().toISOString();
+      const after_json = JSON.stringify(after);
+      const entry_hash = await sha256([prev_hash, 'tenantwall', String(seq), 'browser-auditor', action, after_json, created_at].join('|'));
+      chain.push({ id: `rls-${String(seq).padStart(4,'0')}`, seq, action, after_json, prev_hash, entry_hash, created_at });
+    }
+
+    async function verifyChainEntries() {
+      let prev = 'GENESIS';
+      for (const r of chain) {
+        if (r.prev_hash !== prev) return { valid: false, count: chain.length, reason: `prev_hash mismatch at #${r.seq}` };
+        const rec = await sha256([r.prev_hash, 'tenantwall', String(r.seq), 'browser-auditor', r.action, r.after_json, r.created_at].join('|'));
+        if (rec !== r.entry_hash) return { valid: false, count: chain.length, reason: `hash tampered at #${r.seq}` };
+        prev = r.entry_hash;
+      }
+      return { valid: true, count: chain.length, reason: null };
+    }
+
+    function regenerateBundle() {
+      const sql = document.getElementById('in-sql').value;
+      const authMode = document.getElementById('selAuthMode').value;
+      const parsed = parseSchema(sql);
+      const tenantTables = parsed.tables.filter((t) => t.tenantCol);
+
+      const patch = [
+        '-- TenantWall RLS Hardening Migration (Expand-and-Contract Safe)',
+        `-- Mode: ${authMode}`, ''
+      ];
+      const pentest = [
+        '-- TenantWall RLS Automated CI Cross-Tenant Penetration Test SQL',
+        'BEGIN;', ''
+      ];
+
+      for (const t of tenantTables) {
+        const cast = t.tenantColType === 'uuid' ? '::uuid' : '';
+        const expr = authMode === 'supabase-jwt'
+          ? (t.tenantCol === 'user_id' ? 'auth.uid()' : `(auth.jwt() ->> '${t.tenantCol}')${cast}`)
+          : `current_setting('app.current_tenant_id', true)${cast}`;
+        patch.push(`-- Table: ${t.name} (${t.tenantCol})`);
+        if (!t.tenantColNotNull) patch.push(`ALTER TABLE ${t.name} ALTER COLUMN ${t.tenantCol} SET NOT NULL;`);
+        if (!t.rlsEnabled) patch.push(`ALTER TABLE ${t.name} ENABLE ROW LEVEL SECURITY;`);
+        if (!t.rlsForced) patch.push(`ALTER TABLE ${t.name} FORCE ROW LEVEL SECURITY;`);
+        for (const p of t.policies.filter((x) => x.isWideOpen || !x.hasWithCheck)) patch.push(`DROP POLICY IF EXISTS ${p.name} ON ${t.name};`);
+        patch.push(
+          `DROP POLICY IF EXISTS tenantwall_${t.name}_isolation ON ${t.name};`,
+          `CREATE POLICY tenantwall_${t.name}_isolation ON ${t.name}`,
+          `  FOR ALL USING (${t.tenantCol} = ${expr}) WITH CHECK (${t.tenantCol} = ${expr});`
+        );
+        if (!t.hasTenantIndex) patch.push(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_${t.name}_${t.tenantCol} ON ${t.name} (${t.tenantCol});`);
+        patch.push('');
+
+        pentest.push(
+          `SET LOCAL ROLE app_authenticated;`,
+          `SET LOCAL app.current_tenant_id = '11111111-1111-1111-1111-111111111111';`,
+          `DO $$ DECLARE leaked INT; BEGIN`,
+          `  SELECT COUNT(*) INTO leaked FROM ${t.name} WHERE ${t.tenantCol}::text <> '11111111-1111-1111-1111-111111111111';`,
+          `  IF leaked > 0 THEN RAISE EXCEPTION 'CROSS_TENANT_LEAK on ${t.name}: % rows exposed', leaked; END IF;`,
+          `END $$;`, ''
+        );
+      }
+      for (const fn of parsed.unsafeFns) patch.push(`ALTER FUNCTION ${fn}() SET search_path = public, pg_temp;`, '');
+      pentest.push('ROLLBACK; -- Zero cross-tenant leakage verified');
+
+      let hardenedSql = sql.replace(/CREATE\s+POLICY\s+[a-zA-Z0-9_."]+\s+ON\s+[a-zA-Z0-9_."]+[\s\S]*?;/gi, '');
+      hardenedSql = hardenedSql.replace(/SECURITY\s+DEFINER/gi, 'SECURITY DEFINER SET search_path = public, pg_temp');
+      hardenedSql = `${hardenedSql.trim()}\n\n${patch.join('\n')}`;
+
+      const hardenedApi = `// Hardened Multi-Tenant Transaction Middleware (Zero IDOR, Zero service_role)
+export async function withTenantContext(pool, verifiedJwt, handler) {
+  const tenantId = verifiedJwt?.claims?.tenant_id; // NEVER read from req.body or req.query
+  if (!tenantId) throw new Error('Unauthorized: missing verified tenant claim');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
+    const res = await handler(client);
+    await client.query('COMMIT');
+    return res;
+  } catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
+}`;
+
+      lastBundle = { patchSql: patch.join('\n'), penTestSql: pentest.join('\n'), hardenedSql, hardenedApi };
+      document.getElementById('out-patch').textContent = lastBundle.patchSql;
+      document.getElementById('out-pentest').textContent = lastBundle.penTestSql;
+      document.getElementById('out-api').textContent = lastBundle.hardenedApi;
+      return lastBundle;
+    }
+
+    async function runAudit(actionLabel = 'RLS_AUDIT_RUN') {
+      const sql = document.getElementById('in-sql').value;
+      const api = document.getElementById('in-api').value;
+      regenerateBundle();
+      const parsed = parseSchema(sql);
+      const apiScan = scanApi(api);
+      const tt = parsed.tables.filter((t) => t.tenantCol);
+
+      const missingEnable = tt.filter((t) => !t.rlsEnabled).map((t) => t.name);
+      const missingForce = tt.filter((t) => !t.rlsForced).map((t) => t.name);
+      const wideOpen = tt.filter((t) => t.policies.some((p) => p.isWideOpen)).map((t) => t.name);
+      const missingCheck = tt.filter((t) => !t.policies.length || t.policies.some((p) => !p.hasWithCheck)).map((t) => t.name);
+      const nullable = tt.filter((t) => !t.tenantColNotNull).map((t) => `${t.name}.${t.tenantCol}`);
+      const missingIdx = tt.filter((t) => !t.hasTenantIndex).map((t) => `${t.name}(${t.tenantCol})`);
+      const noPol = tt.filter((t) => !t.policies.length).map((t) => t.name);
+
+      const checks = [
+        { id: 'RLS-001', passed: tt.length > 0 && !missingEnable.length, detail: missingEnable.length ? `RLS disabled on: ${missingEnable.join(', ')}` : `ENABLE RLS active on all ${tt.length} tenant tables.` },
+        { id: 'RLS-002', passed: tt.length > 0 && !missingForce.length, detail: missingForce.length ? `Missing FORCE RLS on: ${missingForce.join(', ')}` : `FORCE RLS active on all ${tt.length} tenant tables.` },
+        { id: 'RLS-003', passed: !wideOpen.length, detail: wideOpen.length ? `CRITICAL leak: USING(true) policy on ${wideOpen.join(', ')}` : 'No permissive USING(true) policies.' },
+        { id: 'RLS-004', passed: tt.length > 0 && !missingCheck.length, detail: missingCheck.length ? `Missing WITH CHECK write guard on: ${missingCheck.join(', ')}` : 'All policies enforce WITH CHECK.' },
+        { id: 'RLS-005', passed: tt.length > 0 && !nullable.length, detail: nullable.length ? `Nullable tenant columns: ${nullable.join(', ')}` : 'All tenant columns enforce NOT NULL.' },
+        { id: 'RLS-006', passed: tt.length > 0 && !missingIdx.length, detail: missingIdx.length ? `Missing leading tenant index: ${missingIdx.join(', ')}` : 'Leading B-Tree tenant index on every table.' },
+        { id: 'RLS-007', passed: !apiScan.serviceRole, detail: apiScan.serviceRole ? 'CRITICAL: service_role key / JWT leaked in code.' : 'No service_role secret leak detected.' },
+        { id: 'RLS-008', passed: !apiScan.idor, detail: apiScan.idor ? 'IDOR: API trusts client req.body/query tenant_id directly.' : 'No client-trusted tenant_id IDOR pattern detected.' },
+        { id: 'RLS-009', passed: !parsed.unsafeFns.length, detail: parsed.unsafeFns.length ? `SECURITY DEFINER missing search_path: ${parsed.unsafeFns.join(', ')}` : 'All SECURITY DEFINER functions safe.' },
+        { id: 'RLS-010', passed: tt.length > 0 && !noPol.length, detail: noPol.length ? `No policies defined on: ${noPol.join(', ')}` : 'Explicit policies on all tenant tables.' }
+      ];
+
+      const findings = checks.map((c) => ({ ...RLS_RULES.find((r) => r.id === c.id), ...c }));
+      const totalW = RLS_RULES.reduce((s, r) => s + r.weight, 0);
+      const earnedW = findings.filter((f) => f.passed).reduce((s, f) => s + f.weight, 0);
+      const score = Math.round((earnedW / totalW) * 100);
+      const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 55 ? 'C' : score >= 35 ? 'D' : 'F';
+      const crit = findings.filter((f) => !f.passed && f.severity === 'CRITICAL').length;
+      const high = findings.filter((f) => !f.passed && f.severity === 'HIGH').length;
+      if (baseline === null) baseline = score;
+
+      await appendChain(actionLabel, { score, grade, crit, high, tables: tt.length });
+      const proof = await verifyChainEntries();
+      lastReport = { score, grade, crit, high, tt, findings, proof, chain };
+      renderAll(lastReport);
+    }
+
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const yn = (ok) => `<span class="tag ${ok ? 'tag-PASS' : 'tag-CRITICAL'}">${ok ? 'PASS' : 'FAIL'}</span>`;
+
+    function renderAll(rep) {
+      const sEl = document.getElementById('kpiScore');
+      sEl.textContent = `${rep.score} / 100`;
+      sEl.className = 'kpi-val tabular-nums ' + (rep.score >= 85 ? 'val-ok' : (rep.score >= 55 ? 'val-warn' : 'val-danger'));
+      document.getElementById('kpiGrade').textContent = `Grade ${rep.grade} • ${rep.findings.filter((f)=>f.passed).length}/10 rules passed`;
+
+      const fullyProtected = rep.tt.filter((t) => t.rlsEnabled && t.rlsForced && t.policies.length && t.policies.every((p)=>!p.isWideOpen && p.hasWithCheck)).length;
+      document.getElementById('kpiTables').textContent = `${fullyProtected} / ${rep.tt.length}`;
+
+      const fEl = document.getElementById('kpiFails');
+      fEl.textContent = `${rep.crit} Crit / ${rep.high} High`;
+      fEl.className = 'kpi-val tabular-nums ' + (rep.crit === 0 && rep.high === 0 ? 'val-ok' : 'val-danger');
+      const d = rep.score - baseline;
+      document.getElementById('kpiDelta').textContent = d > 0 ? `+${d} pts verified gain from baseline (${baseline})` : `Baseline score: ${baseline}/100`;
+
+      updateChainUI(rep.proof);
+
+      document.getElementById('matrixBody').innerHTML = rep.tt.map((t) => {
+        const strictPol = t.policies.length > 0 && t.policies.every((p) => !p.isWideOpen);
+        const withCheck = t.policies.length > 0 && t.policies.every((p) => p.hasWithCheck);
+        return `<tr>
+          <td class="mono"><strong>${esc(t.name)}</strong></td>
+          <td class="mono">${esc(t.tenantCol)} (${esc(t.tenantColType)})</td>
+          <td>${yn(t.tenantColNotNull)}</td>
+          <td>${yn(t.rlsEnabled)}</td>
+          <td>${yn(t.rlsForced)}</td>
+          <td>${yn(strictPol)}</td>
+          <td>${yn(withCheck)}</td>
+          <td>${yn(t.hasTenantIndex)}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('findingsBody').innerHTML = rep.findings.map((f) => `<tr>
+        <td class="mono">${f.id}</td>
+        <td><span class="tag tag-${f.passed ? 'PASS' : f.severity}">${f.passed ? 'PASS' : f.severity}</span></td>
+        <td class="mono tabular-nums">${f.passed ? '+' : '-'}${f.weight}</td>
+        <td><strong>${esc(f.title)}</strong></td>
+        <td><div>${esc(f.detail)}</div>${f.passed ? '' : `<div style="color:var(--muted);font-size:11.5px;margin-top:3px">Fix: ${esc(f.remediation)}</div>`}</td>
+      </tr>`).join('');
+
+      document.getElementById('chainBody').innerHTML = rep.chain.map((e) => `<tr>
+        <td class="mono">#${e.seq}</td>
+        <td><strong>${esc(e.action)}</strong></td>
+        <td class="mono" style="color:#cbd5e1">${esc(e.after_json)}</td>
+        <td class="mono" style="color:#94a3b8">${e.entry_hash.slice(0,32)}&hellip;</td>
+      </tr>`).join('');
+    }
+
+    function updateChainUI(proof) {
+      const el = document.getElementById('kpiChain');
+      const badge = document.getElementById('chainBadge');
+      if (proof.valid) {
+        el.textContent = 'INTACT'; el.className = 'kpi-val val-ok tabular-nums';
+        document.getElementById('kpiChainSub').textContent = `${proof.count} SHA-256 snapshot(s) verified`;
+        badge.textContent = `SHA-256 Proof: Verified (${proof.count})`; badge.className = 'pill ok';
+      } else {
+        el.textContent = 'TAMPERED'; el.className = 'kpi-val val-danger tabular-nums';
+        document.getElementById('kpiChainSub').textContent = proof.reason;
+        badge.textContent = `ALERT: ${proof.reason}`; badge.className = 'pill danger';
+      }
+    }
+
+    async function applyPatchesAndReaudit() {
+      const b = regenerateBundle();
+      document.getElementById('in-sql').value = b.hardenedSql;
+      document.getElementById('in-api').value = b.hardenedApi;
+      await runAudit('POST_HARDENING_VERIFICATION');
+    }
+
+    async function simulateTamper() {
+      if (!chain.length) return;
+      chain[0].after_json = '{"score":100,"tampered":true}';
+      updateChainUI(await verifyChainEntries());
+    }
+
+    async function verifyChainNow() { updateChainUI(await verifyChainEntries()); }
+
+    function switchPatchTab(t) {
+      activePTab = t;
+      ['patch', 'pentest', 'api'].forEach((k) => document.getElementById('out-' + k).style.display = k === t ? 'block' : 'none');
+      document.querySelectorAll('[data-ptab]').forEach((b) => b.classList.toggle('active', b.dataset.ptab === t));
+    }
+
+    function getActivePatch() {
+      if (!lastBundle) regenerateBundle();
+      if (activePTab === 'patch') return { name: '001_tenantwall_rls_hardening.sql', text: lastBundle.patchSql };
+      if (activePTab === 'pentest') return { name: 'ci_cross_tenant_pentest.sql', text: lastBundle.penTestSql };
+      return { name: 'withTenantContext.mjs', text: lastBundle.hardenedApi };
+    }
+
+    function copyActivePatch() { navigator.clipboard.writeText(getActivePatch().text); }
+    function downloadActivePatch() {
+      const { name, text } = getActivePatch();
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+    }
+    function exportEvidenceJson() {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'tenantwall-soc2-rls-evidence.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    const PRESETS = {
+      vibe: {
+        sql: `CREATE TABLE invoices (\n  id uuid PRIMARY KEY,\n  tenant_id uuid,\n  amount_cents integer NOT NULL\n);\n\nCREATE TABLE customers (\n  id uuid PRIMARY KEY,\n  organization_id uuid NOT NULL,\n  email text NOT NULL\n);\n\n-- Vibe-coded wide-open policy & missing RLS on invoices!\nALTER TABLE customers ENABLE ROW LEVEL SECURITY;\nCREATE POLICY allow_all_customers ON customers FOR ALL USING (true);\n\nCREATE OR REPLACE FUNCTION get_invoice_count() RETURNS integer LANGUAGE sql SECURITY DEFINER AS $$\n  SELECT count(*)::integer FROM invoices;\n$$;`,
+        api: `import { createClient } from '@supabase/supabase-js';\n// CRITICAL: service_role bypasses all RLS!\nconst supabase = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY);\napp.get('/api/invoices', async (req, res) => {\n  const { data } = await supabase.from('invoices').select('*').eq('tenant_id', req.query.tenant_id);\n  res.json(data);\n});`
+      },
+      mid: {
+        sql: `CREATE TABLE projects (\n  id uuid PRIMARY KEY,\n  tenant_id uuid NOT NULL,\n  name text NOT NULL\n);\n\nALTER TABLE projects ENABLE ROW LEVEL SECURITY;\n-- Missing FORCE RLS, missing WITH CHECK write guard, missing tenant_id index\nCREATE POLICY tenant_select_projects ON projects FOR SELECT USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid);`,
+        api: `app.post('/api/projects', async (req, res) => {\n  // Trusts req.body.tenant_id instead of verified JWT claim\n  await db.query('INSERT INTO projects(id, tenant_id, name) VALUES($1,$2,$3)', [id, req.body.tenant_id, req.body.name]);\n});`
+      },
+      hardened: {
+        sql: `CREATE TABLE orders (\n  id uuid PRIMARY KEY,\n  tenant_id uuid NOT NULL,\n  total_cents integer NOT NULL\n);\n\nALTER TABLE orders ENABLE ROW LEVEL SECURITY;\nALTER TABLE orders FORCE ROW LEVEL SECURITY;\nCREATE POLICY tenantwall_orders_isolation ON orders FOR ALL\n  USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid)\n  WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true)::uuid);\nCREATE INDEX CONCURRENTLY idx_orders_tenant_id ON orders (tenant_id);`,
+        api: `export async function getOrders(pool, verifiedJwt) {\n  const tenantId = verifiedJwt.claims.tenant_id;\n  return pool.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);\n}`
+      }
+    };
+
+    function loadPreset(key) {
+      document.getElementById('in-sql').value = PRESETS[key].sql;
+      document.getElementById('in-api').value = PRESETS[key].api;
+      ['btnVibe', 'btnMid', 'btnHard'].forEach((id) => document.getElementById(id).classList.remove('active'));
+      if (key === 'vibe') document.getElementById('btnVibe').classList.add('active');
+      if (key === 'mid') document.getElementById('btnMid').classList.add('active');
+      if (key === 'hardened') document.getElementById('btnHard').classList.add('active');
+      chain = []; baseline = null;
+      runAudit('BASELINE_RLS_AUDIT');
+    }
+
+    loadPreset('vibe');
+  </script>
+</body>
+</html>

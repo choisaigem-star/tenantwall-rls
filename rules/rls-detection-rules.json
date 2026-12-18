@@ -1,0 +1,85 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "RLS-001",
+      "severity": "CRITICAL",
+      "category": "ISOLATION",
+      "weight": 18,
+      "title": "Tenant Table Missing ENABLE ROW LEVEL SECURITY",
+      "remediation": "Execute ALTER TABLE <table> ENABLE ROW LEVEL SECURITY on every multi-tenant business table."
+    },
+    {
+      "id": "RLS-002",
+      "severity": "HIGH",
+      "category": "ISOLATION",
+      "weight": 10,
+      "title": "Table Missing FORCE ROW LEVEL SECURITY",
+      "remediation": "Execute ALTER TABLE <table> FORCE ROW LEVEL SECURITY so table-owner app roles cannot silently bypass policies."
+    },
+    {
+      "id": "RLS-003",
+      "severity": "CRITICAL",
+      "category": "POLICY",
+      "weight": 16,
+      "title": "Wide-Open USING (true) or WITH CHECK (true) Policy",
+      "remediation": "Replace permissive USING (true) policies with explicit tenant claim equality predicates."
+    },
+    {
+      "id": "RLS-004",
+      "severity": "CRITICAL",
+      "category": "POLICY",
+      "weight": 12,
+      "title": "RLS Policy Missing WITH CHECK Write Guard",
+      "remediation": "Add matching WITH CHECK (...) predicate on every policy so tenants cannot INSERT or UPDATE rows into another tenant_id."
+    },
+    {
+      "id": "RLS-005",
+      "severity": "HIGH",
+      "category": "SCHEMA",
+      "weight": 10,
+      "title": "Nullable tenant_id / org_id Column (Orphaned Row Leak Risk)",
+      "remediation": "Enforce NOT NULL on tenant isolation columns during the Contract phase after backfilling."
+    },
+    {
+      "id": "RLS-006",
+      "severity": "HIGH",
+      "category": "PERFORMANCE",
+      "weight": 8,
+      "title": "Missing B-Tree Index on Tenant Isolation Column",
+      "remediation": "Create CREATE INDEX CONCURRENTLY idx_<table>_tenant_id ON <table> (tenant_id) to avoid full-table RLS scan DoS."
+    },
+    {
+      "id": "RLS-007",
+      "severity": "CRITICAL",
+      "category": "API_SECURITY",
+      "weight": 10,
+      "title": "Exposed service_role Key or Hardcoded Privileged DB Credential",
+      "remediation": "Remove service_role keys from client/route code and load least-privilege credentials strictly from server secret vaults."
+    },
+    {
+      "id": "RLS-008",
+      "severity": "CRITICAL",
+      "category": "API_SECURITY",
+      "weight": 8,
+      "title": "IDOR: API Trusts Client-Supplied tenant_id / user_id Directly",
+      "remediation": "Derive tenant_id strictly from verified server JWT/session claims and inject SET LOCAL app.current_tenant_id inside a transaction."
+    },
+    {
+      "id": "RLS-009",
+      "severity": "HIGH",
+      "category": "PRIVILEGE",
+      "weight": 4,
+      "title": "SECURITY DEFINER Function Missing Explicit search_path",
+      "remediation": "Pin SET search_path = public, pg_temp on every SECURITY DEFINER function to prevent schema hijacking."
+    },
+    {
+      "id": "RLS-010",
+      "severity": "MEDIUM",
+      "category": "ISOLATION",
+      "weight": 4,
+      "title": "Multi-Tenant Table Missing Explicit Policy Definition",
+      "remediation": "Define an explicit CREATE POLICY ... FOR ALL predicate per tenant table."
+    }
+  ]
+}

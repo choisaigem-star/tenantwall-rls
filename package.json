@@ -1,0 +1,20 @@
+{
+  "name": "tenantwall-rls",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Client-side Postgres & Supabase Multi-Tenant RLS Isolation Auditor, One-Click Hardening SQL Patch Generator, Cross-Tenant Pen-Test Generator & SHA-256 SOC 2 Audit Chain.",
+  "scripts": {
+    "test": "node --test tests/tenantwall.test.mjs"
+  },
+  "keywords": [
+    "postgres",
+    "supabase",
+    "rls",
+    "row-level-security",
+    "multi-tenant",
+    "soc2",
+    "security-audit",
+    "sha256"
+  ],
+  "license": "MIT"
+}
